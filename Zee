@@ -1,0 +1,714 @@
+mkdir -p FFAimMagnet && cd FFAimMagnet && bash -c 'cat > setup.sh << "SETUP_EOF"
+#!/usr/bin/env bash
+set -e
+
+mkdir -p .github/workflows
+mkdir -p app/src/main/assets
+mkdir -p app/src/main/java/com/zero/ffaim
+mkdir -p app/src/main/res/values
+mkdir -p app/src/main/res/xml
+
+# ---------- README.md ----------
+cat > README.md << "EOF"
+# FF Aim Magnet
+
+WebView UI + AccessibilityService aim assist. ไม่ต้อง root.
+
+## Download APK
+
+1. Actions -> Build APK -> run ล่าสุด
+2. โหลด artifact FFAimMagnet-debug
+3. แตก zip -> app-debug.apk
+4. ติดตั้งบนมือถือ
+
+## Web UI
+
+https://<username>.github.io/FFAimMagnet/
+
+## Setup (APK)
+
+1. เปิดแอพ -> Start Service -> อนุญาต screen capture
+2. Settings -> Accessibility -> FF Aim Magnet -> ON
+3. เปิด FF MAX -> panel ลอยมุมจอ
+4. กด ON -> aim assist ทำงาน
+
+## Calibration
+
+| ค่า | default | ปรับเมื่อ |
+|---|---|---|
+| Strength | 85% | ดูดไม่พอ -> ขึ้น |
+| Drag Factor | 1.00 | ดูดไม่ถึงหัว -> 1.3-1.8 |
+| FOV | 300px | จับไม่เจอ -> เพิ่ม |
+| Head Offset | 25px | ดูดที่ตัว -> 40-50 |
+| Mode | Red Enemy | ไม่มีสีแดง -> Motion |
+
+## Build locally
+
+    gradle assembleDebug
+
+## Disclaimer
+
+ใช้ guest account — Garena anti-cheat มี ban wave
+EOF
+
+# ---------- .gitignore ----------
+cat > .gitignore << "EOF"
+*.iml
+.gradle
+/local.properties
+/.idea
+.DS_Store
+/build
+/app/build
+/captures
+.externalNativeBuild
+.cxx
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+EOF
+
+# ---------- .github/workflows/build-apk.yml ----------
+cat > .github/workflows/build-apk.yml << "EOF"
+name: Build APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+
+      - name: Build Debug APK
+        run: gradle assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: FFAimMagnet-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
+EOF
+
+# ---------- .github/workflows/deploy-pages.yml ----------
+cat > .github/workflows/deploy-pages.yml << "EOF"
+name: Deploy Pages
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v4
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./app/src/main/assets
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+EOF
+
+# ---------- settings.gradle ----------
+cat > settings.gradle << "EOF"
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "FFAimMagnet"
+include ":app"
+EOF
+
+# ---------- build.gradle ----------
+cat > build.gradle << "EOF"
+plugins {
+    id "com.android.application" version "8.2.2" apply false
+    id "org.jetbrains.kotlin.android" version "1.9.22" apply false
+}
+EOF
+
+# ---------- gradle.properties ----------
+cat > gradle.properties << "EOF"
+org.gradle.jvmargs=-Xmx2048m
+android.useAndroidX=true
+kotlin.code.style=official
+android.nonTransitiveRClass=true
+EOF
+
+# ---------- app/build.gradle ----------
+cat > app/build.gradle << "EOF"
+plugins {
+    id "com.android.application"
+    id "org.jetbrains.kotlin.android"
+}
+
+android {
+    namespace "com.zero.ffaim"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.zero.ffaim"
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+dependencies {
+    implementation "androidx.core:core-ktx:1.12.0"
+    implementation "androidx.appcompat:appcompat:1.6.1"
+}
+EOF
+
+# ---------- AndroidManifest.xml ----------
+cat > app/src/main/AndroidManifest.xml << "EOF"
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+
+    <application
+        android:allowBackup="true"
+        android:icon="@android:drawable/ic_menu_compass"
+        android:label="@string/app_name"
+        android:theme="@style/Theme.FFAim"
+        android:usesCleartextTraffic="true">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".OverlayService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection"/>
+
+        <service
+            android:name=".AimAssistService"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_config"/>
+        </service>
+    </application>
+</manifest>
+EOF
+
+# ---------- accessibility_config.xml ----------
+cat > app/src/main/res/xml/accessibility_config.xml << "EOF"
+<?xml version="1.0" encoding="utf-8"?>
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeAllMask"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault"
+    android:canPerformGestures="true"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/accessibility_desc"
+    android:notificationTimeout="50"/>
+EOF
+
+# ---------- strings.xml ----------
+cat > app/src/main/res/values/strings.xml << "EOF"
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FF Aim Magnet</string>
+    <string name="accessibility_desc">FF Aim Magnet — injects touch gestures for aim assist</string>
+</resources>
+EOF
+
+# ---------- themes.xml ----------
+cat > app/src/main/res/values/themes.xml << "EOF"
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.FFAim" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">#12101C</item>
+        <item name="android:statusBarColor">#12101C</item>
+        <item name="android:navigationBarColor">#12101C</item>
+    </style>
+</resources>
+EOF
+
+# ---------- Prefs.kt ----------
+cat > app/src/main/java/com/zero/ffaim/Prefs.kt << "EOF"
+package com.zero.ffaim
+
+import android.content.Context
+
+object Prefs {
+    private const val NAME = "ffaim_prefs"
+
+    private fun p(ctx: Context) = ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+
+    var strength: Float = 0.85f
+        get() = p(AppGlobals.ctx).getFloat("strength", 0.85f)
+        set(v) { p(AppGlobals.ctx).edit().putFloat("strength", v).apply() }
+
+    var dragFactor: Float = 1.0f
+        get() = p(AppGlobals.ctx).getFloat("dragFactor", 1.0f)
+        set(v) { p(AppGlobals.ctx).edit().putFloat("dragFactor", v).apply() }
+
+    var fov: Int = 300
+        get() = p(AppGlobals.ctx).getInt("fov", 300)
+        set(v) { p(AppGlobals.ctx).edit().putInt("fov", v).apply() }
+
+    var headOffset: Int = 25
+        get() = p(AppGlobals.ctx).getInt("headOffset", 25)
+        set(v) { p(AppGlobals.ctx).edit().putInt("headOffset", v).apply() }
+
+    var mode: Int = 0
+        get() = p(AppGlobals.ctx).getInt("mode", 0)
+        set(v) { p(AppGlobals.ctx).edit().putInt("mode", v).apply() }
+
+    var maxRange: Int = 400
+        get() = p(AppGlobals.ctx).getInt("maxRange", 400)
+        set(v) { p(AppGlobals.ctx).edit().putInt("maxRange", v).apply() }
+
+    var cooldown: Long = 60
+        get() = p(AppGlobals.ctx).getLong("cooldown", 60)
+        set(v) { p(AppGlobals.ctx).edit().putLong("cooldown", v).apply() }
+
+    var enabled: Boolean = false
+        get() = p(AppGlobals.ctx).getBoolean("enabled", false)
+        set(v) { p(AppGlobals.ctx).edit().putBoolean("enabled", v).apply() }
+
+    fun init(ctx: Context) {
+        AppGlobals.ctx = ctx.applicationContext
+    }
+}
+
+object AppGlobals {
+    lateinit var ctx: Context
+}
+EOF
+
+# ---------- Bridge.kt ----------
+cat > app/src/main/java/com/zero/ffaim/Bridge.kt << "EOF"
+package com.zero.ffaim
+
+import android.content.Intent
+import android.webkit.JavascriptInterface
+import org.json.JSONObject
+
+class Bridge(private val activity: MainActivity) {
+
+    @JavascriptInterface
+    fun setStrength(v: Float) { Prefs.strength = v }
+
+    @JavascriptInterface
+    fun setDragFactor(v: Float) { Prefs.dragFactor = v }
+
+    @JavascriptInterface
+    fun setFov(v: Int) { Prefs.fov = v }
+
+    @JavascriptInterface
+    fun setHeadOffset(v: Int) { Prefs.headOffset = v }
+
+    @JavascriptInterface
+    fun setMode(m: Int) { Prefs.mode = m }
+
+    @JavascriptInterface
+    fun setEnabled(on: Boolean) {
+        AimAssistService.enabled = on
+        Prefs.enabled = on
+    }
+
+    @JavascriptInterface
+    fun startService() {
+        activity.runOnUiThread { activity.startOverlayService() }
+    }
+
+    @JavascriptInterface
+    fun stopService() {
+        activity.runOnUiThread {
+            activity.stopService(Intent(activity, OverlayService::class.java))
+            AimAssistService.enabled = false
+            Prefs.enabled = false
+        }
+    }
+
+    @JavascriptInterface
+    fun getStatus(): String {
+        val running = OverlayService.running
+        val acc = AimAssistService.instance != null
+        return "service=" + (if (running) "running" else "stopped") +
+               " | accessibility=" + (if (acc) "ok" else "off") +
+               " | aim=" + (if (AimAssistService.enabled) "ON" else "OFF")
+    }
+
+    @JavascriptInterface
+    fun getInit(): String {
+        val j = JSONObject()
+        j.put("strength", Prefs.strength.toDouble())
+        j.put("dragFactor", Prefs.dragFactor.toDouble())
+        j.put("fov", Prefs.fov)
+        j.put("headOffset", Prefs.headOffset)
+        j.put("mode", Prefs.mode)
+        j.put("enabled", AimAssistService.enabled)
+        return j.toString()
+    }
+}
+EOF
+
+# ---------- HeadDetector.kt ----------
+cat > app/src/main/java/com/zero/ffaim/HeadDetector.kt << "EOF"
+package com.zero.ffaim
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import kotlin.math.hypot
+
+class HeadDetector {
+
+    data class Target(val x: Int, val y: Int, val dist: Float)
+
+    private var prevFrame: Bitmap? = null
+
+    fun detect(bmp: Bitmap, cx: Int, cy: Int, mode: Int): Target? {
+        return when (mode) {
+            1 -> detectMotion(bmp, cx, cy)
+            2 -> detectColor(bmp, cx, cy) ?: detectMotion(bmp, cx, cy)
+            else -> detectColor(bmp, cx, cy)
+        }
+    }
+
+    private fun detectColor(bmp: Bitmap, cx: Int, cy: Int): Target? {
+        val w = bmp.width; val h = bmp.height
+        val fov = Prefs.fov.toFloat()
+
+        var bestDist = Float.MAX_VALUE
+        var bestX = -1; var bestY = -1
+
+        var y = 0
+        while (y < h) {
+            var x = 0
+            while (x < w) {
+                if (isEnemyColor(bmp.getPixel(x, y))) {
+                    val d = hypot((x - cx).toFloat(), (y - cy).toFloat())
+                    if (d < fov && d < bestDist) {
+                        bestDist = d; bestX = x; bestY = y
+                    }
+                }
+                x += 4
+            }
+            y += 4
+        }
+        if (bestX < 0) return null
+
+        val r = 36
+        var sx = 0.0; var sy = 0.0; var n = 0
+        var yy = (bestY - r).coerceAtLeast(0)
+        while (yy < (bestY + r).coerceAtMost(h)) {
+            var xx = (bestX - r).coerceAtLeast(0)
+            while (xx < (bestX + r).coerceAtMost(w)) {
+                if (isEnemyColor(bmp.getPixel(xx, yy))) {
+                    sx += xx; sy += yy; n++
+                }
+                xx += 2
+            }
+            yy += 2
+        }
+        if (n == 0) return null
+
+        val cX = (sx / n).toInt()
+        val cY = (sy / n).toInt() - Prefs.headOffset
+        return Target(cX, cY, bestDist)
+    }
+
+    private fun detectMotion(bmp: Bitmap, cx: Int, cy: Int): Target? {
+        val w = bmp.width; val h = bmp.height
+        val prev = prevFrame
+        if (prev == null || prev.width != w || prev.height != h) {
+            prevFrame = bmp.copy(Bitmap.Config.ARGB_8888, false)
+            return null
+        }
+        val fov = Prefs.fov.toFloat()
+        var bestScore = 0
+        var bestX = -1; var bestY = -1
+
+        var y = 0
+        while (y < h) {
+            var x = 0
+            while (x < w) {
+                val diff = colorDiff(bmp.getPixel(x, y), prev.getPixel(x, y))
+                if (diff > 40) {
+                    val d = hypot((x - cx).toFloat(), (y - cy).toFloat())
+                    if (d < fov) {
+                        val score = diff - (d / fov * 40f).toInt()
+                        if (score > bestScore) {
+                            bestScore = score; bestX = x; bestY = y
+                        }
+                    }
+                }
+                x += 3
+            }
+            y += 3
+        }
+        prevFrame?.recycle()
+        prevFrame = bmp.copy(Bitmap.Config.ARGB_8888, false)
+        if (bestX < 0) return null
+        return Target(bestX, bestY - Prefs.headOffset, 0f)
+    }
+
+    private fun colorDiff(a: Int, b: Int): Int {
+        val dr = Math.abs(Color.red(a) - Color.red(b))
+        val dg = Math.abs(Color.green(a) - Color.green(b))
+        val db = Math.abs(Color.blue(a) - Color.blue(b))
+        return (dr + dg + db) / 3
+    }
+
+    private fun isEnemyColor(p: Int): Boolean {
+        val r = Color.red(p) / 255f
+        val g = Color.green(p) / 255f
+        val b = Color.blue(p) / 255f
+        val max = maxOf(r, g, b)
+        val min = minOf(r, g, b)
+        val delta = max - min
+        val v = max
+        val s = if (max == 0f) 0f else delta / max
+        if (v < 0.35f || s < 0.45f) return false
+
+        var h = 0f
+        if (delta > 0.0001f) {
+            h = when (max) {
+                r -> 60f * (((g - b) / delta) % 6f)
+                g -> 60f * (((b - r) / delta) + 2f)
+                else -> 60f * (((r - g) / delta) + 4f)
+            }
+            if (h < 0f) h += 360f
+        }
+        return h <= 30f || h >= 340f
+    }
+
+    fun reset() {
+        prevFrame?.recycle()
+        prevFrame = null
+    }
+}
+EOF
+
+# ---------- AimEngine.kt ----------
+cat > app/src/main/java/com/zero/ffaim/AimEngine.kt << "EOF"
+package com.zero.ffaim
+
+import kotlin.math.hypot
+
+class AimEngine {
+
+    data class Drag(
+        val fromX: Int, val fromY: Int,
+        val toX: Int, val toY: Int,
+        val distance: Float
+    )
+
+    fun computeDrag(cx: Int, cy: Int, tx: Int, ty: Int): Drag {
+        val strength = Prefs.strength
+        val dragFactor = Prefs.dragFactor
+
+        val dx = (tx - cx).toFloat()
+        val dy = (ty - cy).toFloat()
+        val dist = hypot(dx, dy)
+
+        val pullX = dx * strength * dragFactor
+        val pullY = dy * strength * dragFactor
+
+        val fromX = cx + 80
+        val fromY = cy + 80
+        val toX = (fromX + pullX).toInt()
+        val toY = (fromY + pullY).toInt()
+
+        return Drag(fromX, fromY, toX, toY, dist)
+    }
+}
+EOF
+
+# ---------- AimAssistService.kt ----------
+cat > app/src/main/java/com/zero/ffaim/AimAssistService.kt << "EOF"
+package com.zero.ffaim
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
+import android.view.accessibility.AccessibilityEvent
+
+class AimAssistService : AccessibilityService() {
+
+    companion object {
+        @Volatile var instance: AimAssistService? = null
+        @Volatile var enabled: Boolean = false
+        @Volatile var lastDragAt: Long = 0L
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onInterrupt() {}
+
+    override fun onDestroy() {
+        if (instance == this) instance = null
+        super.onDestroy()
+    }
+
+    fun injectDrag(fromX: Int, fromY: Int, toX: Int, toY: Int, durationMs: Long): Boolean {
+        val now = System.currentTimeMillis()
+        if (now - lastDragAt < Prefs.cooldown) return false
+        lastDragAt = now
+
+        val fx = fromX.coerceAtLeast(0).toFloat()
+        val fy = fromY.coerceAtLeast(0).toFloat()
+        val tx = toX.coerceAtLeast(0).toFloat()
+        val ty = toY.coerceAtLeast(0).toFloat()
+
+        val path = Path()
+        path.moveTo(fx, fy)
+        val steps = 8
+        for (i in 1..steps) {
+            val a = i.toFloat() / steps
+            path.lineTo(fx + (tx - fx) * a, fy + (ty - fy) * a)
+        }
+
+        val stroke = GestureDescription.StrokeDescription(path, 0, durationMs)
+        val gesture = GestureDescription.Builder().addStroke(stroke).build()
+
+        return try {
+            dispatchGesture(gesture, null, null)
+        } catch (_: Throwable) { false }
+    }
+}
+EOF
+
+# ---------- OverlayService.kt ----------
+cat > app/src/main/java/com/zero/ffaim/OverlayService.kt << "EOF"
+package com.zero.ffaim
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.ImageReader
+import android.media.projection.MediaProjection
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+
+class OverlayService : Service() {
+
+    companion object {
+        @Volatile var running = false
+    }
+
+    private lateinit var wm: WindowManager
+    private lateinit var overlay: View
+    private var virtualDisplay: VirtualDisplay? = null
+    private var imageReader: ImageReader? = null
+    private var projection: MediaProjection? = null
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val detector = HeadDetector()
+    private val engine = AimEngine()
+
+    private var screenW = 0
+    private var screenH = 0
+    private var dpi = 0
+
+    private var loopRunnable: Runnable? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        screenW = res
